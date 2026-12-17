@@ -36,15 +36,21 @@ A powerful plugin that seamlessly integrates [FabricJS](http://fabricjs.com/) wi
 npm install openseadragon-fabric-overlay
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:262a04a3837db379fa79a01ab6bcf180833408a4272485d8856c5257d8231dae -->
+
 ### Peer Dependencies
 
 Ensure you have the required peer dependencies installed:
 
 ```bash
-npm install openseadragon fabric@^7.1.0
+npm install openseadragon fabric@^7.4.0
 ```
 
-> **Note**: Version 2.x requires Fabric.js 7.x. For Fabric.js 6.x support, use version 1.x.
+> **Note**: Version 2.x requires Fabric.js 7.4.0 or later within the 7.x series. For Fabric.js 6.x support, use version 1.x.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Quick Start
 

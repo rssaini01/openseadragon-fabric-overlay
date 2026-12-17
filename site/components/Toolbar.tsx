@@ -9,6 +9,8 @@ interface ToolbarProps {
   setBrushSize: (size: number) => void;
   opacity: number;
   setOpacity: (opacity: number) => void;
+  rotation: number;
+  onRotate: () => void;
 }
 
 export function Toolbar({
@@ -20,6 +22,8 @@ export function Toolbar({
   setBrushSize,
   opacity,
   setOpacity,
+  rotation,
+  onRotate,
 }: Readonly<ToolbarProps>) {
   return (
     <aside className="w-16 bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 shadow-2xl flex flex-col items-center py-4 gap-4 border-r border-slate-700">
@@ -88,6 +92,21 @@ export function Toolbar({
         >
           T
         </button>
+      </div>
+
+      <div className="w-10 h-px bg-slate-700"></div>
+
+      {/* View Section */}
+      <div className="flex flex-col gap-2 items-center">
+        <div className="text-xs font-bold text-slate-400 text-center mb-1">VIEW</div>
+        <button
+          className="w-12 h-12 flex items-center justify-center rounded-lg text-xl bg-slate-700/50 hover:bg-slate-600 hover:scale-105 transition-all duration-300"
+          onClick={onRotate}
+          title="Rotate 90°"
+        >
+          🔄
+        </button>
+        <span className="text-xs text-blue-400 font-bold">{rotation}°</span>
       </div>
 
       <div className="w-10 h-px bg-slate-700"></div>

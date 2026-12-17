@@ -3,6 +3,7 @@ import {
     Point,
     ActiveSelection,
     FabricObject,
+    util,
     type CanvasOptions,
     type TPointerEventInfo,
     type TOriginX,
@@ -22,6 +23,32 @@ export interface FabricOverlayEvents {
     'canvas:ready': () => void;
     'canvas:resized': (dimensions: { width: number; height: number }) => void;
     'viewport:updated': () => void;
+}
+
+class OverlayCanvas extends Canvas {
+    override calcViewportBoundaries() {
+        const [, b, c] = this.viewportTransform;
+        if (b === 0 && c === 0) return super.calcViewportBoundaries();
+
+        // Fabric's two opposite corners can miss visible scene area after rotation.
+        const { width, height } = this;
+        const inverse = util.invertTransform(this.viewportTransform);
+        const bounds = util.makeBoundingBoxFromPoints([
+            new Point(0, 0).transform(inverse),
+            new Point(width, 0).transform(inverse),
+            new Point(0, height).transform(inverse),
+            new Point(width, height).transform(inverse)
+        ]);
+        const { left, top } = bounds;
+        const right = left + bounds.width;
+        const bottom = top + bounds.height;
+        return (this.vptCoords = {
+            tl: new Point(left, top),
+            tr: new Point(right, top),
+            bl: new Point(left, bottom),
+            br: new Point(right, bottom)
+        });
+    }
 }
 
 class FabricOverlay {
@@ -78,7 +105,8 @@ class FabricOverlay {
 
     updateCanvasRotation(deg: number): void {
         if (deg < 0 || deg > 360) return;
-        this._viewer.world.getItemAt(0).setRotation(deg, true);
+        // Rotate the whole viewport so the Fabric overlay stays aligned with the image.
+        this._viewer.viewport.setRotation(deg);
     }
 
     get isDestroyed(): boolean {
@@ -123,27 +151,26 @@ class FabricOverlay {
     }
 
     private _syncFabricWithViewport(): void {
-        const viewport = this._viewer.viewport;
-        const origin = new OpenSeadragon.Point(0, 0);
-        const viewportZoom = viewport.getZoom(true);
-        const zoom = viewport.viewportToImageZoom(viewportZoom);
-
         this._fabricCanvas.setDimensions({
             width: this._containerWidth,
             height: this._containerHeight
         });
-        this._fabricCanvas.setZoom(zoom);
 
-        const viewportWindowPoint = viewport.viewportToWindowCoordinates(origin);
-        const canvasOffset = this._canvasDiv.getBoundingClientRect();
-        const pageScroll = OpenSeadragon.getPageScroll();
+        const tiledImage = this._viewer.world.getItemAt(0);
+        if (!tiledImage) return;
 
-        this._fabricCanvas.absolutePan(
-            new Point(
-                canvasOffset.left - Math.round(viewportWindowPoint.x) + pageScroll.x,
-                canvasOffset.top - Math.round(viewportWindowPoint.y) + pageScroll.y
-            )
-        );
+        // Ask OpenSeadragon where the image origin and unit axes land on screen and
+        // build the affine matrix from them. This captures zoom, pan, viewport
+        // rotation and image rotation in one go.
+        const o = tiledImage.imageToViewerElementCoordinates(new OpenSeadragon.Point(0, 0));
+        const ex = tiledImage.imageToViewerElementCoordinates(new OpenSeadragon.Point(1, 0));
+        const ey = tiledImage.imageToViewerElementCoordinates(new OpenSeadragon.Point(0, 1));
+
+        this._fabricCanvas.setViewportTransform([
+            ex.x - o.x, ex.y - o.y,
+            ey.x - o.x, ey.y - o.y,
+            o.x, o.y
+        ]);
     }
 
     clearSelection(): void {
@@ -231,7 +258,7 @@ class FabricOverlay {
         this._id = `osd-canvas-${id}`;
 
         this._setupCanvas();
-        this._fabricCanvas = new Canvas(this._canvas, this._config.fabricCanvasOptions);
+        this._fabricCanvas = new OverlayCanvas(this._canvas, this._config.fabricCanvasOptions);
         this._setFabricDefaults();
         this._setupEventHandlers();
         this._initialResize();
@@ -291,8 +318,8 @@ class FabricOverlay {
 
         if (this._config.enableAutoResize) {
             const updateHandler = () => {
-                this._syncFabricWithViewport();
                 this._resizeCanvas();
+                this._syncFabricWithViewport();
                 if (this._config.constrainToImage) {
                     this._updateImageBounds();
                 }
@@ -302,6 +329,7 @@ class FabricOverlay {
 
             this._viewer.addHandler('update-viewport', updateHandler);
             this._viewer.addHandler('open', updateHandler);
+            this._viewer.addHandler('rotate', updateHandler);
 
             const resizeHandler = () => updateHandler();
             window.addEventListener('resize', resizeHandler);
@@ -311,6 +339,9 @@ class FabricOverlay {
             );
             this._eventListeners.set('open', () =>
                 this._viewer.removeHandler('open', updateHandler)
+            );
+            this._eventListeners.set('rotate', () =>
+                this._viewer.removeHandler('rotate', updateHandler)
             );
             this._eventListeners.set('resize', () =>
                 window.removeEventListener('resize', resizeHandler)

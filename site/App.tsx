@@ -17,6 +17,7 @@ export function App() {
   const [selectAllMode, setSelectAllMode] = useState(false);
   const [constrainToImage, setConstrainToImage] = useState(false);
   const [objectCount, setObjectCount] = useState(0);
+  const [rotation, setRotation] = useState(0);
   const overlayRef = useRef<FabricOverlay | null>(null);
 
   const handleClearAll = () => {
@@ -34,6 +35,12 @@ export function App() {
       canvas.renderAll();
       setObjectCount(canvas.getObjects().length);
     }
+  };
+
+  const handleRotate = () => {
+    const next = (rotation + 90) % 360;
+    setRotation(next);
+    overlayRef.current?.updateCanvasRotation(next);
   };
 
   const handleOpacityChange = (newOpacity: number) => {
@@ -113,6 +120,8 @@ export function App() {
             setBrushSize={setBrushSize}
             opacity={opacity}
             setOpacity={handleOpacityChange}
+            rotation={rotation}
+            onRotate={handleRotate}
           />
         )}
         <div className="flex-1 relative overflow-hidden">

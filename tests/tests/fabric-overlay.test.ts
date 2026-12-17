@@ -8,6 +8,7 @@ vi.mock('fabric', () => {
         this.requestRenderAll = vi.fn();
         this.setDimensions = vi.fn();
         this.setZoom = vi.fn();
+        this.setViewportTransform = vi.fn();
         this.absolutePan = vi.fn();
         this.discardActiveObject = vi.fn();
         this.dispose = vi.fn().mockResolvedValue(undefined);
@@ -74,19 +75,31 @@ const mockViewer = {
     viewport: {
         getZoom: vi.fn(() => 1),
         viewportToImageZoom: vi.fn(() => 1),
-        viewportToWindowCoordinates: vi.fn(() => ({ x: 0, y: 0 }))
+        viewportToWindowCoordinates: vi.fn(() => ({ x: 0, y: 0 })),
+        setRotation: vi.fn()
     },
     world: {
-        getItemAt: vi.fn(() => ({
-            setRotation: vi.fn(),
-            getContentSize: vi.fn(() => ({ x: 1000, y: 1000 }))
-        }))
+        getItemAt: vi.fn()
     }
+};
+
+// Identity image -> screen mapping by default
+const makeTiledImage = (
+    toScreen: (p: { x: number; y: number }) => { x: number; y: number } = (p) => p
+) => ({
+    setRotation: vi.fn(),
+    getContentSize: vi.fn(() => ({ x: 1000, y: 1000 })),
+    imageToViewerElementCoordinates: vi.fn((p: { x: number; y: number }) => toScreen(p))
+});
+
+const resetWorld = () => {
+    mockViewer.world.getItemAt = vi.fn(() => makeTiledImage() as any);
 };
 
 describe('FabricOverlay', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        resetWorld();
         document.body.innerHTML = '';
     });
 
@@ -175,19 +188,15 @@ describe('FabricOverlay', () => {
             expect(overlay.fabricCanvas().targetFindTolerance).toBe(4);
         });
 
-        it('should update canvas rotation', () => {
-            const setRotation = vi.fn();
-            mockViewer.world.getItemAt = vi.fn(() => ({ setRotation } as any));
+        it('should update canvas rotation via the viewport', () => {
             overlay.updateCanvasRotation(90);
-            expect(setRotation).toHaveBeenCalledWith(90, true);
+            expect(mockViewer.viewport.setRotation).toHaveBeenCalledWith(90);
         });
 
         it('should not update rotation for invalid degrees', () => {
-            const setRotation = vi.fn();
-            mockViewer.world.getItemAt = vi.fn(() => ({ setRotation } as any));
             overlay.updateCanvasRotation(-10);
             overlay.updateCanvasRotation(400);
-            expect(setRotation).not.toHaveBeenCalled();
+            expect(mockViewer.viewport.setRotation).not.toHaveBeenCalled();
         });
 
         it('should select all at point', () => {
@@ -272,10 +281,6 @@ describe('FabricOverlay', () => {
         let overlay: any;
 
         beforeEach(() => {
-            mockViewer.world.getItemAt = vi.fn(() => ({
-                setRotation: vi.fn(),
-                getContentSize: vi.fn(() => ({ x: 1000, y: 1000 }))
-            }));
             overlay = createFabricOverlay(mockViewer as any, { constrainToImage: true });
         });
 
@@ -287,6 +292,48 @@ describe('FabricOverlay', () => {
         it('should disable constrain to image', () => {
             overlay.setConstrainToImage(false);
             expect(overlay.fabricCanvas().off).toHaveBeenCalled();
+        });
+    });
+    describe('Viewport rotation sync', () => {
+        it('should apply the image-to-screen affine matrix to the fabric canvas', () => {
+            // 90deg rotation, 2x zoom, translated by (100, 50):
+            // image x-axis -> screen +y, image y-axis -> screen -x
+            const toScreen = (p: { x: number; y: number }) => ({
+                x: 100 - 2 * p.y,
+                y: 50 + 2 * p.x
+            });
+            mockViewer.world.getItemAt = vi.fn(() => makeTiledImage(toScreen) as any);
+
+            const overlay = createFabricOverlay(mockViewer as any);
+
+            expect(overlay.fabricCanvas().setViewportTransform).toHaveBeenLastCalledWith([
+                0, 2,
+                -2, 0,
+                100, 50
+            ]);
+        });
+
+        it('should not touch the viewport transform when no image is loaded', () => {
+            mockViewer.world.getItemAt = vi.fn(() => undefined as any);
+
+            const overlay = createFabricOverlay(mockViewer as any);
+
+            expect(overlay.fabricCanvas().setViewportTransform).not.toHaveBeenCalled();
+        });
+
+        it('should re-sync on viewer rotate and remove the handler on destroy', () => {
+            const overlay = createFabricOverlay(mockViewer as any);
+
+            const rotateCall = mockViewer.addHandler.mock.calls.find(([name]) => name === 'rotate');
+            expect(rotateCall).toBeDefined();
+
+            const canvas = overlay.fabricCanvas();
+            (canvas.setViewportTransform as any).mockClear();
+            rotateCall![1]();
+            expect(canvas.setViewportTransform).toHaveBeenCalled();
+
+            overlay.destroy();
+            expect(mockViewer.removeHandler).toHaveBeenCalledWith('rotate', rotateCall![1]);
         });
     });
 });
