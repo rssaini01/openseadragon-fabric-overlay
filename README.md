@@ -136,6 +136,15 @@ Remove all objects from the canvas.
 overlay.fabricCanvas().clear();
 ```
 
+#### updateCanvasRotation()
+
+Rotate the whole OpenSeadragon view. The overlay follows, so annotations stay aligned with the image. Accepts degrees from 0 to 360; other values are ignored.
+
+```typescript
+overlay.updateCanvasRotation(deg: number): void
+```
+
+> **Note**: Since 2.1.0 this rotates the whole viewport. Before, it rotated only the first image.
 ## Usage Examples
 
 ### Adding Shapes
