@@ -3,6 +3,7 @@ import {
     Point,
     ActiveSelection,
     FabricObject,
+    util,
     type CanvasOptions,
     type TPointerEventInfo,
     type TOriginX,
@@ -22,6 +23,32 @@ export interface FabricOverlayEvents {
     'canvas:ready': () => void;
     'canvas:resized': (dimensions: { width: number; height: number }) => void;
     'viewport:updated': () => void;
+}
+
+class OverlayCanvas extends Canvas {
+    override calcViewportBoundaries() {
+        const [, b, c] = this.viewportTransform;
+        if (b === 0 && c === 0) return super.calcViewportBoundaries();
+
+        // Fabric's two opposite corners can miss visible scene area after rotation.
+        const { width, height } = this;
+        const inverse = util.invertTransform(this.viewportTransform);
+        const bounds = util.makeBoundingBoxFromPoints([
+            new Point(0, 0).transform(inverse),
+            new Point(width, 0).transform(inverse),
+            new Point(0, height).transform(inverse),
+            new Point(width, height).transform(inverse)
+        ]);
+        const { left, top } = bounds;
+        const right = left + bounds.width;
+        const bottom = top + bounds.height;
+        return (this.vptCoords = {
+            tl: new Point(left, top),
+            tr: new Point(right, top),
+            bl: new Point(left, bottom),
+            br: new Point(right, bottom)
+        });
+    }
 }
 
 class FabricOverlay {
@@ -231,7 +258,7 @@ class FabricOverlay {
         this._id = `osd-canvas-${id}`;
 
         this._setupCanvas();
-        this._fabricCanvas = new Canvas(this._canvas, this._config.fabricCanvasOptions);
+        this._fabricCanvas = new OverlayCanvas(this._canvas, this._config.fabricCanvasOptions);
         this._setFabricDefaults();
         this._setupEventHandlers();
         this._initialResize();

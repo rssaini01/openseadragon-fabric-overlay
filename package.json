@@ -62,6 +62,9 @@
     "url": "https://github.com/rssaini01/openseadragon-fabric-overlay/issues"
   },
   "homepage": "https://rssaini01.github.io/openseadragon-fabric-overlay/",
+  "peerDependencies": {
+    "fabric": "^7.4.0"
+  },
   "devDependencies": {
     "@types/openseadragon": "^5.0.2",
     "fabric": "^7.4.0",
