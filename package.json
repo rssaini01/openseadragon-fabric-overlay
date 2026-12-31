@@ -8,6 +8,7 @@
   "types": "dist/types/fabric-overlay.d.ts",
   "exports": {
     ".": {
+      "types": "./dist/types/fabric-overlay.d.ts",
       "import": "./dist/esm/fabric-overlay.js",
       "require": "./dist/cjs/fabric-overlay.js"
     }
